@@ -2,298 +2,636 @@ local UserInputService = game:GetService("UserInputService")
 local RunService = game:GetService("RunService")
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
+local CoreGui = game:GetService("CoreGui")
+local HttpService = game:GetService("HttpService")
+
 local LocalPlayer = Players.LocalPlayer
+local Camera = workspace.CurrentCamera
+
+local Config = {
+    Aimbot = false,
+    SilentAim = false,
+    Ragebot = false,
+    SmoothAim = false,
+    NoRecoil = false,
+    HitboxExpander = false,
+    TeamCheck = false,
+    Orbit = false,
+    VoidSpam = false,
+    NoVoidSpam = false,
+    ESP = false,
+    RagebotCooldown = 0.20,
+    AimPart = "Head",
+    AimAttraction = 35,
+    HitboxSize = 14,
+    OrbitRadius = 50000,
+    OrbitSpeed = 220,
+    OrbitHeight = 1200,
+    VoidDepth = -50000,
+    NoVoidHeight = 50,
+}
+
+local CONFIG_FOLDER = "ApocalypseHub"
+local CONFIG_FILE = CONFIG_FOLDER .. "/config.json"
+
+local function saveConfig()
+    pcall(function()
+        if not isfolder(CONFIG_FOLDER) then
+            makefolder(CONFIG_FOLDER)
+        end
+        writefile(CONFIG_FILE, HttpService:JSONEncode(Config))
+    end)
+end
+
+local function loadConfig()
+    pcall(function()
+        if isfile(CONFIG_FILE) then
+            local data = HttpService:JSONDecode(readfile(CONFIG_FILE))
+            if type(data) == "table" then
+                for k, v in pairs(data) do
+                    if Config[k] ~= nil then
+                        Config[k] = v
+                    end
+                end
+            end
+        end
+    end)
+end
+
+loadConfig()
+
+local lastRagebot = 0
+local orbitAngle = 0
+local MapCenter = Vector3.new(0, 0, 0)
+local ESPObjects = {}
+local voidToggle = false
+local uiOpen = false
+local toggleUpdaters = {}
+local sliderUpdaters = {}
 
 local ScreenGui = Instance.new("ScreenGui")
 ScreenGui.Name = "ApocalypseHub"
+ScreenGui.Parent = CoreGui
 ScreenGui.ResetOnSpawn = false
 ScreenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
-ScreenGui.Parent = game.CoreGui
+ScreenGui.IgnoreGuiInset = true
+
+local Loading = Instance.new("Frame")
+Loading.Size = UDim2.new(1, 0, 1, 0)
+Loading.BackgroundColor3 = Color3.fromRGB(8, 8, 12)
+Loading.BorderSizePixel = 0
+Loading.Parent = ScreenGui
+
+local LoadText = Instance.new("TextLabel")
+LoadText.Size = UDim2.new(1, 0, 0, 40)
+LoadText.Position = UDim2.new(0, 0, 0.5, -20)
+LoadText.BackgroundTransparency = 1
+LoadText.Text = "FREE BUILD"
+LoadText.TextColor3 = Color3.fromRGB(255, 45, 45)
+LoadText.Font = Enum.Font.GothamBold
+LoadText.TextSize = 28
+LoadText.Parent = Loading
+
+local HubBtn = Instance.new("TextButton")
+HubBtn.Size = UDim2.new(0, 58, 0, 58)
+HubBtn.Position = UDim2.new(0, 20, 0.5, -29)
+HubBtn.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+HubBtn.Text = "HUB"
+HubBtn.TextColor3 = Color3.fromRGB(255, 50, 50)
+HubBtn.Font = Enum.Font.GothamBold
+HubBtn.TextSize = 14
+HubBtn.Visible = false
+HubBtn.Parent = ScreenGui
+HubBtn.Active = true
+HubBtn.Draggable = true
+Instance.new("UICorner", HubBtn).CornerRadius = UDim.new(1, 0)
+local hubStroke = Instance.new("UIStroke", HubBtn)
+hubStroke.Color = Color3.fromRGB(255, 40, 40)
+hubStroke.Thickness = 1.5
+hubStroke.Transparency = 0.3
 
 local Main = Instance.new("Frame")
 Main.Name = "Main"
-Main.Size = UDim2.new(0, 280, 0, 340)
-Main.Position = UDim2.new(0.5, -140, 0.5, -170)
-Main.BackgroundColor3 = Color3.fromRGB(22, 22, 28)
+Main.Size = UDim2.new(0, 340, 0, 520)
+Main.Position = UDim2.new(0, 90, 0.5, -260)
+Main.BackgroundColor3 = Color3.fromRGB(12, 12, 16)
 Main.BorderSizePixel = 0
+Main.Visible = false
 Main.Active = true
+Main.Draggable = true
 Main.Parent = ScreenGui
-
-local UICorner = Instance.new("UICorner")
-UICorner.CornerRadius = UDim.new(0, 14)
-UICorner.Parent = Main
-
-local UIStroke = Instance.new("UIStroke")
-UIStroke.Color = Color3.fromRGB(60, 60, 80)
-UIStroke.Thickness = 1.5
-UIStroke.Parent = Main
+Instance.new("UICorner", Main).CornerRadius = UDim.new(0, 12)
+local mainStroke = Instance.new("UIStroke", Main)
+mainStroke.Color = Color3.fromRGB(255, 40, 40)
+mainStroke.Thickness = 1.2
+mainStroke.Transparency = 0.35
 
 local TitleBar = Instance.new("Frame")
-TitleBar.Size = UDim2.new(1, 0, 0, 42)
-TitleBar.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+TitleBar.Size = UDim2.new(1, 0, 0, 48)
+TitleBar.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 TitleBar.BorderSizePixel = 0
 TitleBar.Parent = Main
-
-local TitleCorner = Instance.new("UICorner")
-TitleCorner.CornerRadius = UDim.new(0, 14)
-TitleCorner.Parent = TitleBar
+Instance.new("UICorner", TitleBar).CornerRadius = UDim.new(0, 12)
 
 local TitleFix = Instance.new("Frame")
-TitleFix.Size = UDim2.new(1, 0, 0, 20)
-TitleFix.Position = UDim2.new(0, 0, 1, -20)
-TitleFix.BackgroundColor3 = Color3.fromRGB(32, 32, 42)
+TitleFix.Size = UDim2.new(1, 0, 0, 14)
+TitleFix.Position = UDim2.new(0, 0, 1, -14)
+TitleFix.BackgroundColor3 = Color3.fromRGB(18, 18, 24)
 TitleFix.BorderSizePixel = 0
 TitleFix.Parent = TitleBar
 
 local Title = Instance.new("TextLabel")
-Title.Size = UDim2.new(1, -90, 1, 0)
-Title.Position = UDim2.new(0, 12, 0, 0)
+Title.Size = UDim2.new(1, -60, 0, 22)
+Title.Position = UDim2.new(0, 16, 0, 6)
 Title.BackgroundTransparency = 1
-Title.Text = "Apocalypse Hub"
-Title.TextColor3 = Color3.fromRGB(255, 255, 255)
+Title.Text = "APOCALYPSE HUB"
+Title.TextColor3 = Color3.fromRGB(255, 50, 50)
 Title.Font = Enum.Font.GothamBold
 Title.TextSize = 16
 Title.TextXAlignment = Enum.TextXAlignment.Left
 Title.Parent = TitleBar
 
-local MinimizeBtn = Instance.new("TextButton")
-MinimizeBtn.Size = UDim2.new(0, 30, 0, 30)
-MinimizeBtn.Position = UDim2.new(1, -72, 0.5, -15)
-MinimizeBtn.BackgroundColor3 = Color3.fromRGB(60, 60, 80)
-MinimizeBtn.Text = "-"
-MinimizeBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
-MinimizeBtn.Font = Enum.Font.GothamBold
-MinimizeBtn.TextSize = 20
-MinimizeBtn.Parent = TitleBar
-
-local MinCorner = Instance.new("UICorner")
-MinCorner.CornerRadius = UDim.new(0, 8)
-MinCorner.Parent = MinimizeBtn
+local SubTitle = Instance.new("TextLabel")
+SubTitle.Size = UDim2.new(1, -60, 0, 14)
+SubTitle.Position = UDim2.new(0, 16, 0, 26)
+SubTitle.BackgroundTransparency = 1
+SubTitle.Text = "Free Build • Brutal Mode"
+SubTitle.TextColor3 = Color3.fromRGB(140, 140, 155)
+SubTitle.Font = Enum.Font.Gotham
+SubTitle.TextSize = 11
+SubTitle.TextXAlignment = Enum.TextXAlignment.Left
+SubTitle.Parent = TitleBar
 
 local CloseBtn = Instance.new("TextButton")
 CloseBtn.Size = UDim2.new(0, 30, 0, 30)
 CloseBtn.Position = UDim2.new(1, -38, 0.5, -15)
-CloseBtn.BackgroundColor3 = Color3.fromRGB(220, 60, 60)
-CloseBtn.Text = "X"
+CloseBtn.BackgroundColor3 = Color3.fromRGB(180, 35, 45)
+CloseBtn.Text = "×"
 CloseBtn.TextColor3 = Color3.fromRGB(255, 255, 255)
 CloseBtn.Font = Enum.Font.GothamBold
-CloseBtn.TextSize = 16
+CloseBtn.TextSize = 18
 CloseBtn.Parent = TitleBar
+Instance.new("UICorner", CloseBtn).CornerRadius = UDim.new(0, 7)
 
-local CloseCorner = Instance.new("UICorner")
-CloseCorner.CornerRadius = UDim.new(0, 8)
-CloseCorner.Parent = CloseBtn
-
-CloseBtn.MouseButton1Click:Connect(function()
-	ScreenGui:Destroy()
-end)
-
-local Content = Instance.new("Frame")
-Content.Size = UDim2.new(1, -24, 1, -58)
-Content.Position = UDim2.new(0, 12, 0, 50)
+local Content = Instance.new("ScrollingFrame")
+Content.Name = "Content"
+Content.Size = UDim2.new(1, -16, 1, -60)
+Content.Position = UDim2.new(0, 8, 0, 52)
 Content.BackgroundTransparency = 1
+Content.BorderSizePixel = 0
+Content.ScrollBarThickness = 4
+Content.ScrollBarImageColor3 = Color3.fromRGB(255, 50, 50)
+Content.CanvasSize = UDim2.new(0, 0, 0, 0)
+Content.AutomaticCanvasSize = Enum.AutomaticSize.Y
+Content.ScrollingDirection = Enum.ScrollingDirection.Y
 Content.Parent = Main
 
 local List = Instance.new("UIListLayout")
-List.Padding = UDim.new(0, 10)
+List.Padding = UDim.new(0, 6)
 List.SortOrder = Enum.SortOrder.LayoutOrder
 List.Parent = Content
 
-local isMinimized = false
-local originalSize = UDim2.new(0, 280, 0, 340)
-
-MinimizeBtn.MouseButton1Click:Connect(function()
-	isMinimized = not isMinimized
-	if isMinimized then
-		Content.Visible = false
-		Main.Size = UDim2.new(0, 160, 0, 42)
-		MinimizeBtn.Text = "+"
-		Title.Text = "Apocalypse"
-	else
-		Content.Visible = true
-		Main.Size = originalSize
-		MinimizeBtn.Text = "-"
-		Title.Text = "Apocalypse Hub"
-	end
-end)
-
-local dragging, dragStart, startPos
-TitleBar.InputBegan:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = true
-		dragStart = input.Position
-		startPos = Main.Position
-	end
-end)
-
-TitleBar.InputEnded:Connect(function(input)
-	if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
-		dragging = false
-	end
-end)
-
-UserInputService.InputChanged:Connect(function(input)
-	if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
-		local delta = input.Position - dragStart
-		Main.Position = UDim2.new(startPos.X.Scale, startPos.X.Offset + delta.X, startPos.Y.Scale, startPos.Y.Offset + delta.Y)
-	end
-end)
-
-local function createToggle(name)
-	local container = Instance.new("Frame")
-	container.Size = UDim2.new(1, 0, 0, 48)
-	container.BackgroundColor3 = Color3.fromRGB(35, 35, 48)
-	container.BorderSizePixel = 0
-	container.Parent = Content
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 10)
-	corner.Parent = container
-
-	local label = Instance.new("TextLabel")
-	label.Size = UDim2.new(1, -70, 1, 0)
-	label.Position = UDim2.new(0, 14, 0, 0)
-	label.BackgroundTransparency = 1
-	label.Text = name
-	label.TextColor3 = Color3.fromRGB(240, 240, 240)
-	label.Font = Enum.Font.GothamMedium
-	label.TextSize = 16
-	label.TextXAlignment = Enum.TextXAlignment.Left
-	label.Parent = container
-
-	local toggle = Instance.new("TextButton")
-	toggle.Size = UDim2.new(0, 54, 0, 28)
-	toggle.Position = UDim2.new(1, -66, 0.5, -14)
-	toggle.BackgroundColor3 = Color3.fromRGB(60, 60, 75)
-	toggle.Text = ""
-	toggle.Parent = container
-
-	local toggleCorner = Instance.new("UICorner")
-	toggleCorner.CornerRadius = UDim.new(1, 0)
-	toggleCorner.Parent = toggle
-
-	local circle = Instance.new("Frame")
-	circle.Size = UDim2.new(0, 22, 0, 22)
-	circle.Position = UDim2.new(0, 3, 0.5, -11)
-	circle.BackgroundColor3 = Color3.fromRGB(200, 200, 210)
-	circle.BorderSizePixel = 0
-	circle.Parent = toggle
-
-	local circleCorner = Instance.new("UICorner")
-	circleCorner.CornerRadius = UDim.new(1, 0)
-	circleCorner.Parent = circle
-
-	local state = false
-
-	local function updateVisual()
-		local goalColor = state and Color3.fromRGB(0, 180, 90) or Color3.fromRGB(60, 60, 75)
-		local goalPos = state and UDim2.new(1, -25, 0.5, -11) or UDim2.new(0, 3, 0.5, -11)
-		local goalCircle = state and Color3.fromRGB(255, 255, 255) or Color3.fromRGB(200, 200, 210)
-
-		TweenService:Create(toggle, TweenInfo.new(0.18), {BackgroundColor3 = goalColor}):Play()
-		TweenService:Create(circle, TweenInfo.new(0.18), {Position = goalPos, BackgroundColor3 = goalCircle}):Play()
-	end
-
-	toggle.MouseButton1Click:Connect(function()
-		state = not state
-		updateVisual()
-	end)
-
-	container.InputBegan:Connect(function(input)
-		if input.UserInputType == Enum.UserInputType.Touch or input.UserInputType == Enum.UserInputType.MouseButton1 then
-			state = not state
-			updateVisual()
-		end
-	end)
-
-	return function() return state end
+local function createSection(text)
+    local s = Instance.new("TextLabel")
+    s.Size = UDim2.new(1, 0, 0, 24)
+    s.BackgroundTransparency = 1
+    s.Text = text
+    s.TextColor3 = Color3.fromRGB(255, 55, 55)
+    s.Font = Enum.Font.GothamBold
+    s.TextSize = 13
+    s.TextXAlignment = Enum.TextXAlignment.Left
+    s.Parent = Content
 end
 
-local isRagebotOn = createToggle("Ragebot")
-local isNoRecoilOn = createToggle("No Recoil")
-local isTeleportOn = createToggle("Teleport & Aim")
-local isSilentOn = createToggle("Silent Aim")
+local function createToggle(name, key)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, 36)
+    container.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+    container.BorderSizePixel = 0
+    container.Parent = Content
+    Instance.new("UICorner", container).CornerRadius = UDim.new(0, 8)
 
-local Info = Instance.new("TextLabel")
-Info.Size = UDim2.new(1, 0, 0, 36)
-Info.BackgroundTransparency = 1
-Info.Text = "Apocalypse Hub  •  free build\ndiscord.gg/ADCpp23dy"
-Info.TextColor3 = Color3.fromRGB(100, 160, 255)
-Info.Font = Enum.Font.Gotham
-Info.TextSize = 12
-Info.TextYAlignment = Enum.TextYAlignment.Center
-Info.Parent = Content
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(0.7, 0, 1, 0)
+    label.Position = UDim2.new(0, 12, 0, 0)
+    label.BackgroundTransparency = 1
+    label.Text = name
+    label.TextColor3 = Color3.fromRGB(230, 230, 240)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 13
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = container
 
-local teleportCooldown = 0.35
-local lastTeleport = 0
+    local switchBg = Instance.new("Frame")
+    switchBg.Size = UDim2.new(0, 44, 0, 22)
+    switchBg.Position = UDim2.new(1, -54, 0.5, -11)
+    switchBg.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+    switchBg.BorderSizePixel = 0
+    switchBg.Parent = container
+    Instance.new("UICorner", switchBg).CornerRadius = UDim.new(1, 0)
+
+    local circle = Instance.new("Frame")
+    circle.Size = UDim2.new(0, 16, 0, 16)
+    circle.Position = UDim2.new(0, 3, 0.5, -8)
+    circle.BackgroundColor3 = Color3.fromRGB(170, 170, 180)
+    circle.BorderSizePixel = 0
+    circle.Parent = switchBg
+    Instance.new("UICorner", circle).CornerRadius = UDim.new(1, 0)
+
+    local function update(state)
+        local info = TweenInfo.new(0.13, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+        if state then
+            TweenService:Create(switchBg, info, {BackgroundColor3 = Color3.fromRGB(220, 40, 40)}):Play()
+            TweenService:Create(circle, info, {Position = UDim2.new(1, -19, 0.5, -8), BackgroundColor3 = Color3.fromRGB(255, 255, 255)}):Play()
+        else
+            TweenService:Create(switchBg, info, {BackgroundColor3 = Color3.fromRGB(40, 40, 50)}):Play()
+            TweenService:Create(circle, info, {Position = UDim2.new(0, 3, 0.5, -8), BackgroundColor3 = Color3.fromRGB(170, 170, 180)}):Play()
+        end
+    end
+
+    toggleUpdaters[key] = update
+
+    local btn = Instance.new("TextButton")
+    btn.Size = UDim2.new(1, 0, 1, 0)
+    btn.BackgroundTransparency = 1
+    btn.Text = ""
+    btn.Parent = container
+    btn.MouseButton1Click:Connect(function()
+        Config[key] = not Config[key]
+        update(Config[key])
+    end)
+    update(Config[key])
+end
+
+local function createSlider(name, configKey, min, max, default)
+    local container = Instance.new("Frame")
+    container.Size = UDim2.new(1, 0, 0, 50)
+    container.BackgroundColor3 = Color3.fromRGB(20, 20, 26)
+    container.BorderSizePixel = 0
+    container.Parent = Content
+    Instance.new("UICorner", container).CornerRadius = UDim.new(0, 8)
+
+    local label = Instance.new("TextLabel")
+    label.Size = UDim2.new(1, -16, 0, 18)
+    label.Position = UDim2.new(0, 10, 0, 4)
+    label.BackgroundTransparency = 1
+    label.Text = name .. ": " .. tostring(Config[configKey] or default)
+    label.TextColor3 = Color3.fromRGB(220, 220, 230)
+    label.Font = Enum.Font.Gotham
+    label.TextSize = 12
+    label.TextXAlignment = Enum.TextXAlignment.Left
+    label.Parent = container
+
+    local barBg = Instance.new("Frame")
+    barBg.Size = UDim2.new(1, -20, 0, 8)
+    barBg.Position = UDim2.new(0, 10, 0, 28)
+    barBg.BackgroundColor3 = Color3.fromRGB(40, 40, 50)
+    barBg.BorderSizePixel = 0
+    barBg.Parent = container
+    Instance.new("UICorner", barBg).CornerRadius = UDim.new(1, 0)
+
+    local current = Config[configKey] or default
+    local barFill = Instance.new("Frame")
+    barFill.Size = UDim2.new(math.clamp((current - min) / (max - min), 0, 1), 0, 1, 0)
+    barFill.BackgroundColor3 = Color3.fromRGB(220, 45, 45)
+    barFill.BorderSizePixel = 0
+    barFill.Parent = barBg
+    Instance.new("UICorner", barFill).CornerRadius = UDim.new(1, 0)
+
+    local function refresh()
+        local val = Config[configKey] or default
+        local rel = math.clamp((val - min) / (max - min), 0, 1)
+        barFill.Size = UDim2.new(rel, 0, 1, 0)
+        label.Text = name .. ": " .. tostring(val)
+    end
+    sliderUpdaters[configKey] = refresh
+
+    local sliding = false
+    local function updateSlider(inputPos)
+        local rel = math.clamp((inputPos - barBg.AbsolutePosition.X) / barBg.AbsoluteSize.X, 0, 1)
+        local value = math.floor(min + (max - min) * rel + 0.5)
+        Config[configKey] = value
+        barFill.Size = UDim2.new(rel, 0, 1, 0)
+        label.Text = name .. ": " .. tostring(value)
+    end
+
+    barBg.InputBegan:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = true
+            updateSlider(input.Position.X)
+        end
+    end)
+    UserInputService.InputChanged:Connect(function(input)
+        if sliding and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+            updateSlider(input.Position.X)
+        end
+    end)
+    UserInputService.InputEnded:Connect(function(input)
+        if input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch then
+            sliding = false
+        end
+    end)
+end
+
+local function createButton(name, callback)
+    local container = Instance.new("TextButton")
+    container.Size = UDim2.new(1, 0, 0, 36)
+    container.BackgroundColor3 = Color3.fromRGB(30, 30, 38)
+    container.BorderSizePixel = 0
+    container.Text = name
+    container.TextColor3 = Color3.fromRGB(255, 255, 255)
+    container.Font = Enum.Font.GothamBold
+    container.TextSize = 13
+    container.Parent = Content
+    Instance.new("UICorner", container).CornerRadius = UDim.new(0, 8)
+    container.MouseButton1Click:Connect(callback)
+end
+
+createSection("COMBAT")
+createToggle("Aimbot", "Aimbot")
+createToggle("Silent Aim (R)", "SilentAim")
+createToggle("Smooth Aim", "SmoothAim")
+createToggle("Ragebot (TP)", "Ragebot")
+createToggle("No Recoil", "NoRecoil")
+createToggle("Hitbox Expander", "HitboxExpander")
+createToggle("Team Check", "TeamCheck")
+
+createSection("MOVEMENT")
+createToggle("Orbit", "Orbit")
+
+createSection("EXPLOITS & VISUALS")
+createToggle("Void Spam", "VoidSpam")
+createToggle("No Void Spam", "NoVoidSpam")
+createToggle("ESP", "ESP")
+
+createSection("CUSTOMIZATION")
+createSlider("Aimbot Attraction", "AimAttraction", 5, 100, 35)
+createSlider("Orbit Speed", "OrbitSpeed", 50, 500, 220)
+createSlider("Orbit Distance", "OrbitRadius", 5000, 80000, 50000)
+
+createSection("CONFIG")
+createButton("Save Config", function()
+    saveConfig()
+end)
+createButton("Load Config", function()
+    loadConfig()
+    for key, updater in pairs(toggleUpdaters) do
+        updater(Config[key])
+    end
+    for key, updater in pairs(sliderUpdaters) do
+        updater()
+    end
+end)
+
+local Footer = Instance.new("TextLabel")
+Footer.Size = UDim2.new(1, 0, 0, 22)
+Footer.BackgroundTransparency = 1
+Footer.Text = "Apocalypse Hub • Free Build"
+Footer.TextColor3 = Color3.fromRGB(70, 70, 90)
+Footer.Font = Enum.Font.Gotham
+Footer.TextSize = 11
+Footer.Parent = Content
+
+task.delay(2, function()
+    Loading:Destroy()
+    HubBtn.Visible = true
+end)
+
+HubBtn.MouseButton1Click:Connect(function()
+    uiOpen = not uiOpen
+    Main.Visible = uiOpen
+end)
+
+CloseBtn.MouseButton1Click:Connect(function()
+    uiOpen = false
+    Main.Visible = false
+end)
+
+local function getCharacter()
+    local c = LocalPlayer.Character
+    if c and c:FindFirstChild("HumanoidRootPart") and c:FindFirstChildOfClass("Humanoid") and c:FindFirstChildOfClass("Humanoid").Health > 0 then
+        return c
+    end
+    return nil
+end
+
+local function isEnemy(player)
+    if not Config.TeamCheck then return true end
+    if not player.Team or not LocalPlayer.Team then return true end
+    return player.Team ~= LocalPlayer.Team
+end
 
 local function getClosestEnemy()
-	local character = LocalPlayer.Character
-	if not character then return nil end
-	local myHRP = character:FindFirstChild("HumanoidRootPart")
-	if not myHRP then return nil end
-
-	local closestDist = math.huge
-	local closestPlayer = nil
-
-	for _, player in pairs(Players:GetPlayers()) do
-		if player ~= LocalPlayer and player.Character then
-			local humanoid = player.Character:FindFirstChildOfClass("Humanoid")
-			local hrp = player.Character:FindFirstChild("HumanoidRootPart")
-			local head = player.Character:FindFirstChild("Head")
-
-			if humanoid and humanoid.Health > 0 and hrp and head then
-				local dist = (hrp.Position - myHRP.Position).Magnitude
-				if dist < closestDist then
-					closestDist = dist
-					closestPlayer = player
-				end
-			end
-		end
-	end
-	return closestPlayer
+    local char = getCharacter()
+    if not char then return nil end
+    local closest, dist = nil, math.huge
+    local myPos = char.HumanoidRootPart.Position
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and isEnemy(plr) then
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hum and hum.Health > 0 and hrp then
+                local d = (hrp.Position - myPos).Magnitude
+                if d < dist then
+                    dist = d
+                    closest = plr
+                end
+            end
+        end
+    end
+    return closest
 end
 
-local function aimAt(targetPart)
-	local camera = workspace.CurrentCamera
-	if not camera or not targetPart then return end
-	camera.CFrame = CFrame.new(camera.CFrame.Position, targetPart.Position)
+local function aimAt(part)
+    if not part then return end
+    local strength = Config.AimAttraction / 100
+    if Config.SmoothAim then
+        local current = Camera.CFrame
+        local target = CFrame.lookAt(current.Position, part.Position)
+        Camera.CFrame = current:Lerp(target, strength)
+    else
+        Camera.CFrame = CFrame.lookAt(Camera.CFrame.Position, part.Position)
+    end
 end
 
-local function teleportTo(targetPos)
-	local character = LocalPlayer.Character
-	if not character then return end
-	local hrp = character:FindFirstChild("HumanoidRootPart")
-	if hrp then
-		hrp.CFrame = CFrame.new(targetPos + Vector3.new(4, 0, 0))
-	end
+local function silentAim()
+    local enemy = getClosestEnemy()
+    if enemy and enemy.Character then
+        local part = enemy.Character:FindFirstChild(Config.AimPart)
+        if part then
+            aimAt(part)
+        end
+    end
+end
+
+local function doRagebot()
+    local now = tick()
+    if now - lastRagebot < Config.RagebotCooldown then return end
+    local enemy = getClosestEnemy()
+    local char = getCharacter()
+    if not enemy or not enemy.Character or not char then return end
+    local th = enemy.Character:FindFirstChild("HumanoidRootPart")
+    if th then
+        char.HumanoidRootPart.CFrame = th.CFrame * CFrame.new(0, 1.2, 2.8)
+        lastRagebot = now
+        silentAim()
+    end
+end
+
+local function doOrbit()
+    local char = getCharacter()
+    if not char then return end
+    orbitAngle = orbitAngle + (Config.OrbitSpeed * 0.016)
+    local x = MapCenter.X + math.cos(orbitAngle) * Config.OrbitRadius
+    local z = MapCenter.Z + math.sin(orbitAngle) * Config.OrbitRadius
+    local y = MapCenter.Y + Config.OrbitHeight
+    char.HumanoidRootPart.CFrame = CFrame.new(x, y, z)
+end
+
+local function doVoidSpam()
+    local char = getCharacter()
+    if not char then return end
+    local hrp = char.HumanoidRootPart
+    voidToggle = not voidToggle
+    if voidToggle then
+        local offset = Vector3.new(math.random(-25, 25), 0, math.random(-25, 25))
+        hrp.CFrame = CFrame.new(hrp.Position.X + offset.X, Config.VoidDepth, hrp.Position.Z + offset.Z)
+    else
+        hrp.CFrame = CFrame.new(hrp.Position.X, 180, hrp.Position.Z)
+    end
+end
+
+local function doNoVoid()
+    local char = getCharacter()
+    if not char then return end
+    local hrp = char.HumanoidRootPart
+    local pos = hrp.Position
+    local vel = hrp.AssemblyLinearVelocity
+    if pos.Y < Config.NoVoidHeight or vel.Y < -90 then
+        hrp.CFrame = CFrame.new(pos.X, Config.NoVoidHeight + 40, pos.Z)
+        hrp.AssemblyLinearVelocity = Vector3.new(vel.X, 0, vel.Z)
+    end
+end
+
+local function updateESP()
+    for _, obj in pairs(ESPObjects) do
+        if obj and obj.Parent then
+            obj:Destroy()
+        end
+    end
+    table.clear(ESPObjects)
+    if not Config.ESP then return end
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and isEnemy(plr) then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            local head = plr.Character:FindFirstChild("Head")
+            local hum = plr.Character:FindFirstChildOfClass("Humanoid")
+            if hrp and head and hum and hum.Health > 0 then
+                local billboard = Instance.new("BillboardGui")
+                billboard.Adornee = head
+                billboard.Size = UDim2.new(0, 110, 0, 26)
+                billboard.AlwaysOnTop = true
+                billboard.Parent = CoreGui
+                local nameLabel = Instance.new("TextLabel")
+                nameLabel.Size = UDim2.new(1, 0, 1, 0)
+                nameLabel.BackgroundTransparency = 1
+                nameLabel.Text = plr.Name
+                nameLabel.TextColor3 = Color3.fromRGB(255, 60, 60)
+                nameLabel.TextStrokeTransparency = 0.3
+                nameLabel.Font = Enum.Font.GothamBold
+                nameLabel.TextSize = 12
+                nameLabel.Parent = billboard
+                table.insert(ESPObjects, billboard)
+                local box = Instance.new("BoxHandleAdornment")
+                box.Adornee = hrp
+                box.Size = Vector3.new(4.2, 6.2, 2.2)
+                box.Color3 = Color3.fromRGB(255, 40, 40)
+                box.Transparency = 0.5
+                box.ZIndex = 5
+                box.AlwaysOnTop = true
+                box.Parent = CoreGui
+                table.insert(ESPObjects, box)
+            end
+        end
+    end
+end
+
+local function updateHitboxes()
+    for _, plr in ipairs(Players:GetPlayers()) do
+        if plr ~= LocalPlayer and plr.Character and isEnemy(plr) then
+            local hrp = plr.Character:FindFirstChild("HumanoidRootPart")
+            if hrp then
+                if Config.HitboxExpander then
+                    hrp.Size = Vector3.new(Config.HitboxSize, Config.HitboxSize, Config.HitboxSize)
+                    hrp.Transparency = 0.6
+                    hrp.CanCollide = false
+                else
+                    if hrp.Size.X > 3 then
+                        hrp.Size = Vector3.new(2, 2, 1)
+                        hrp.Transparency = 1
+                        hrp.CanCollide = true
+                    end
+                end
+            end
+        end
+    end
 end
 
 RunService.RenderStepped:Connect(function()
-	if isNoRecoilOn() then
-	end
-
-	if isTeleportOn() then
-		local now = tick()
-		if now - lastTeleport >= teleportCooldown then
-			local enemy = getClosestEnemy()
-			if enemy and enemy.Character then
-				local enemyHRP = enemy.Character:FindFirstChild("HumanoidRootPart")
-				if enemyHRP then
-					teleportTo(enemyHRP.Position)
-					lastTeleport = now
-				end
-			end
-		end
-	end
-
-	if isRagebotOn() or isSilentOn() then
-		local enemy = getClosestEnemy()
-		if enemy and enemy.Character then
-			local head = enemy.Character:FindFirstChild("Head")
-			if head then
-				aimAt(head)
-			end
-		end
-	end
+    local char = getCharacter()
+    if not char then return end
+    if Config.NoVoidSpam then
+        doNoVoid()
+    elseif Config.VoidSpam then
+        doVoidSpam()
+    end
+    local enemy = getClosestEnemy()
+    local hasEnemy = enemy ~= nil
+    if Config.Orbit and Config.Ragebot then
+        if hasEnemy then
+            doRagebot()
+            if Config.Aimbot or Config.SilentAim then
+                silentAim()
+            end
+        else
+            doOrbit()
+        end
+    elseif Config.Ragebot and hasEnemy then
+        doRagebot()
+        if Config.Aimbot or Config.SilentAim then
+            silentAim()
+        end
+    elseif Config.Orbit then
+        doOrbit()
+        if Config.Aimbot then
+            silentAim()
+        end
+    end
+    if Config.Aimbot and not (Config.Ragebot and hasEnemy) and not Config.Orbit then
+        silentAim()
+    end
 end)
+
+task.spawn(function()
+    while true do
+        if Config.ESP then
+            updateESP()
+        else
+            for _, obj in pairs(ESPObjects) do
+                if obj and obj.Parent then obj:Destroy() end
+            end
+            table.clear(ESPObjects)
+        end
+        updateHitboxes()
+        task.wait(0.3)
+    end
+end)
+
+UserInputService.InputBegan:Connect(function(input, gameProcessed)
+    if gameProcessed then return end
+    if input.KeyCode == Enum.KeyCode.R and Config.SilentAim then
+        silentAim()
+    end
+end)
+
+print("Apocalypse Hub Free Build | Brutal Mode Loaded")
